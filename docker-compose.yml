@@ -1,0 +1,60 @@
+version: '3.8'
+
+services:
+  # Primary Geospatial Relational Database
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: swasthya-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: swasthya_setu
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: swasthya_secure_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d swasthya_setu"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis for Caching, Sessions, and Emergency SOS Pub/Sub
+  redis:
+    image: redis:7-alpine
+    container_name: swasthya-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # SwasthyaSetu National Web Platform
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: swasthya-web
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://postgres:swasthya_secure_password@postgres:5432/swasthya_setu
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: swasthya_jwt_national_secret_key_2026
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
